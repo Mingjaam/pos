@@ -7,26 +7,62 @@ namespace pos
 {
     public partial class Form1 : Form
     {
-        public Form1()
-        {
-            InitializeComponent();
-        }
-
         public static string strConn = "server = 223.130.151.111; port = 3306; database = s5701576; uid = s5701576; pwd = s5701576;";
 
         private int currentUserId = -1;
         private string currentUserName = null;
         private string currentUserRole = null;
 
-        private void Form1_Load(object sender, EventArgs e)
+        public Form1() { InitializeComponent(); }
+        public Form1(int userId, string userName, string userRole) : this()
         {
-            btnLogin.Click += btnLogin_Click;
-            btnLogout.Click += btnLogout_Click;
-            btnMenu1.Click += (s, ev) => MenuButton_Click(s, ev, 1);
-            btnMenu2.Click += (s, ev) => MenuButton_Click(s, ev, 2);
-            btnMenu3.Click += (s, ev) => MenuButton_Click(s, ev, 3);
+            currentUserId = userId;
+            currentUserName = userName;
+            currentUserRole = userRole;
+        }
+
+        private void Form1_Load(object sender, System.EventArgs e)
+        {
             dateTime.ValueChanged += dateTime_ValueChanged;
+
+            menuAdminUserLog.Click += (s, ev) => OpenUserLog();
+            menuAdminMenuAdd.Click += (s, ev) => OpenMenuAddDialog();
+            menuAdminMenuEdit.Click += (s, ev) => OpenMenuEditDialog();
+
             UpdateUiForLoginState();
+            if (currentUserId != -1) InsertCafeLog("로그인", currentUserId);
+            if (IsAdmin()) ShowAdminStats(dateTime.Value.Date);
+
+            LoadMenuButtons();
+        }
+
+        private void LoadMenuButtons()
+        {
+            pnlMenus.Controls.Clear();
+            using (var conn = new MySqlConnection(strConn))
+            {
+                conn.Open();
+                var sql = "SELECT idcafemenu, name FROM cafemenu ORDER BY name";
+                using (var cmd = new MySqlCommand(sql, conn))
+                using (var rdr = cmd.ExecuteReader())
+                {
+                    while (rdr.Read())
+                    {
+                        int id = rdr.GetInt32("idcafemenu");
+                        string name = rdr.GetString("name");
+                        var btn = new Button
+                        {
+                            Text = name,
+                            Width = 120,
+                            Height = 48,
+                            Tag = id,
+                            Margin = new Padding(6)
+                        };
+                        btn.Click += (s, e) => MenuButton_Click(s, e, id);
+                        pnlMenus.Controls.Add(btn);
+                    }
+                }
+            }
         }
 
         private bool IsAdmin()
@@ -37,70 +73,69 @@ namespace pos
         private void UpdateUiForLoginState()
         {
             bool loggedIn = currentUserId != -1;
-            btnLogout.Enabled = loggedIn;
-            btnMenu1.Enabled = loggedIn;
-            btnMenu2.Enabled = loggedIn;
-            btnMenu3.Enabled = loggedIn;
-            btnLogout.Text = loggedIn && !string.IsNullOrEmpty(currentUserName) ? $"Logout ({currentUserName})" : "Logout";
+            foreach (Control c in pnlMenus.Controls) c.Enabled = loggedIn;
             lblLoginStatus.Text = loggedIn && !string.IsNullOrEmpty(currentUserName) ? $"{currentUserName}님 로그인 되었습니다." : string.Empty;
+
             dataGridAdmin.Enabled = IsAdmin();
             dataGridAdmin.Visible = IsAdmin();
             if (!IsAdmin()) dataGridAdmin.DataSource = null;
+
+            menuAdmin.Visible = IsAdmin();
         }
 
-        private void btnLogin_Click(object sender, EventArgs e)
+        private void btnLogin_Click(object sender, System.EventArgs e)
         {
-            string id = textId.Text.Trim();
-            string pw = textPw.Text.Trim();
-            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(pw))
+            using (var login = new LoginForm())
             {
-                MessageBox.Show("ID와 PW를 입력하세요.");
-                return;
-            }
-            using (MySqlConnection conn = new MySqlConnection(strConn))
-            {
-                conn.Open();
-                string query = "SELECT userid, username, role FROM cafeuser WHERE username=@user AND password=@pw LIMIT 1";
-                using (MySqlCommand cmd = new MySqlCommand(query, conn))
+                if (login.ShowDialog() == DialogResult.OK)
                 {
-                    cmd.Parameters.AddWithValue("@user", id);
-                    cmd.Parameters.AddWithValue("@pw", pw);
-                    using (MySqlDataReader rdr = cmd.ExecuteReader())
-                    {
-                        if (rdr.Read())
-                        {
-                            currentUserId = rdr.GetInt32("userid");
-                            currentUserName = rdr.GetString("username");
-                            currentUserRole = rdr.GetString("role");
-                            MessageBox.Show($"{currentUserName} ({currentUserRole})님 로그인 되셨습니다.");
-                        }
-                        else
-                        {
-                            MessageBox.Show("로그인 실패");
-                            return;
-                        }
-                    }
+                    currentUserId = login.UserId;
+                    currentUserName = login.UserName;
+                    currentUserRole = login.UserRole;
+                    InsertCafeLog("로그인", currentUserId);
                 }
             }
             UpdateUiForLoginState();
             if (IsAdmin()) ShowAdminStats(dateTime.Value.Date);
         }
 
-        private void btnLogout_Click(object sender, EventArgs e)
+        private void btnLogout_Click(object sender, System.EventArgs e)
         {
-            currentUserId = -1;
-            currentUserName = null;
-            currentUserRole = null;
-            MessageBox.Show("로그아웃 되었습니다.");
-            UpdateUiForLoginState();
+            // 1. 로그아웃 로그 저장
+            if (currentUserId != -1) InsertCafeLog("로그아웃", currentUserId);
+
+            // 2. 현재 메인 폼을 닫고 로그인 폼 다시 오픈
+            this.Hide();
+            currentUserId = -1; currentUserName = null; currentUserRole = null;
+            using (var login = new LoginForm())
+            {
+                if (login.ShowDialog() == DialogResult.OK)
+                {
+                    currentUserId = login.UserId;
+                    currentUserName = login.UserName;
+                    currentUserRole = login.UserRole;
+                    InsertCafeLog("로그인", currentUserId);
+                    UpdateUiForLoginState();
+                    if (IsAdmin()) ShowAdminStats(dateTime.Value.Date);
+                    this.Show();
+                    return;
+                }
+            }
+            // 로그인 취소 시 애플리케이션 종료
+            Application.Exit();
         }
 
-        private void button1_Click(object sender, EventArgs e)
+        private void button1_Click(object sender, System.EventArgs e)
         {
             btnLogout_Click(sender, e);
         }
 
-        private void MenuButton_Click(object sender, EventArgs e, int coffeeId)
+        private void 로그아웃ToolStripMenuItem_Click(object sender, System.EventArgs e)
+        {
+            btnLogout_Click(sender, e);
+        }
+
+        private void MenuButton_Click(object sender, System.EventArgs e, int coffeeId)
         {
             if (currentUserId == -1)
             {
@@ -150,7 +185,7 @@ namespace pos
             }
         }
 
-        private void ShowAdminStats(DateTime date)
+        private void ShowAdminStats(System.DateTime date)
         {
             if (!IsAdmin()) return;
             DataTable report = new DataTable();
@@ -222,31 +257,65 @@ GROUP BY m.name";
             dataGridAdmin.DataSource = report;
         }
 
-        private void dateTime_ValueChanged(object sender, EventArgs e)
+        private void dateTime_ValueChanged(object sender, System.EventArgs e)
         {
             if (IsAdmin()) ShowAdminStats(dateTime.Value.Date);
         }
 
-        private void dataGridAdmin_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        private void dataGridAdmin_CellContentClick(object sender, DataGridViewCellEventArgs e) { }
+        private void btnMenu2_Click(object sender, System.EventArgs e) { }
+        private void btnMenu3_Click(object sender, System.EventArgs e) { }
+
+        private void OpenUserLog()
         {
+            using (var f = new UserLogForm())
+            {
+                f.ShowDialog(this);
+            }
+        }
+        private void OpenMenuAddDialog()
+        {
+            using (var f = new MenuAddDialog())
+            {
+                if (f.ShowDialog(this) == DialogResult.OK)
+                {
+                    // 신규 메뉴 버튼 즉시 추가 반영
+                    LoadMenuButtons();
+                }
+            }
+        }
+        private void OpenMenuEditDialog()
+        {
+            using (var f = new MenuEditDialog())
+            {
+                if (f.ShowDialog(this) == DialogResult.OK)
+                {
+                    LoadMenuButtons();
+                }
+            }
         }
 
-        private void btnMenu2_Click(object sender, EventArgs e)
+        private void InsertCafeLog(string type, int userId)
         {
-        }
-
-        private void btnMenu3_Click(object sender, EventArgs e)
-        {
-        }
-
-        private void lblLoginStatus_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void 파일ToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-
+            using (var conn = new MySqlConnection(strConn))
+            {
+                conn.Open();
+                long nextId = 1;
+                using (var cmdMax = new MySqlCommand("SELECT IFNULL(MAX(logid),0)+1 FROM cafelog", conn))
+                {
+                    var obj = cmdMax.ExecuteScalar();
+                    if (obj != null && obj != DBNull.Value) nextId = Convert.ToInt64(obj);
+                }
+                var sql = "INSERT INTO cafelog (logid, logtype, logtime, loguserid) VALUES (@id, @t, @tm, @uid)";
+                using (var cmd = new MySqlCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@id", nextId);
+                    cmd.Parameters.AddWithValue("@t", type);
+                    cmd.Parameters.AddWithValue("@tm", System.DateTime.Now);
+                    cmd.Parameters.AddWithValue("@uid", userId);
+                    cmd.ExecuteNonQuery();
+                }
+            }
         }
     }
 }
