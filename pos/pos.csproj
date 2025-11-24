@@ -110,17 +110,23 @@
     <Compile Include="MenuAddDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="MenuAddDialog.Designer.cs" />
+    <Compile Include="MenuAddDialog.Designer.cs">
+      <DependentUpon>MenuAddDialog.cs</DependentUpon>
+    </Compile>
     <Compile Include="MenuEditDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="MenuEditDialog.Designer.cs" />
+    <Compile Include="MenuEditDialog.Designer.cs">
+      <DependentUpon>MenuEditDialog.cs</DependentUpon>
+    </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="UserLogForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="UserLogForm.Designer.cs" />
+    <Compile Include="UserLogForm.Designer.cs">
+      <DependentUpon>UserLogForm.cs</DependentUpon>
+    </Compile>
     <EmbeddedResource Include="Form1.resx">
       <DependentUpon>Form1.cs</DependentUpon>
     </EmbeddedResource>
